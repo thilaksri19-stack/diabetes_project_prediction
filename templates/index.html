@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diabetes Risk Predictor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <span class="badge">ML · AdaBoost Classifier</span>
+      <h1>Diabetes Risk Predictor</h1>
+      <p class="subtitle">Enter your health indicators below to receive an instant AI-powered risk assessment.</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card form-card">
+      <h2>Health Indicators</h2>
+
+      <form id="predict-form" novalidate>
+
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="gender">Gender</label>
+            <select id="gender" name="gender" required>
+              <option value="">Select…</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="heart_disease">Heart Disease</label>
+            <select id="heart_disease" name="heart_disease" required>
+              <option value="">Select…</option>
+              <option value="0">No</option>
+              <option value="1">Yes</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="bmi">
+              BMI
+              <span class="hint" id="bmi-val">—</span>
+            </label>
+            <input type="range" id="bmi" name="bmi"
+                   min="10" max="60" step="0.1" value="25"
+                   oninput="document.getElementById('bmi-val').textContent = parseFloat(this.value).toFixed(1)" />
+            <div class="range-labels"><span>10</span><span>60</span></div>
+          </div>
+        </div>
+
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="hba1c">
+              HbA1c Level (%)
+              <span class="hint" id="hba1c-val">—</span>
+            </label>
+            <input type="range" id="hba1c" name="hba1c_level"
+                   min="3.5" max="9" step="0.1" value="5.5"
+                   oninput="document.getElementById('hba1c-val').textContent = parseFloat(this.value).toFixed(1) + '%'" />
+            <div class="range-labels"><span>3.5%</span><span>9%</span></div>
+          </div>
+
+          <div class="field">
+            <label for="glucose">
+              Blood Glucose (mg/dL)
+              <span class="hint" id="glucose-val">—</span>
+            </label>
+            <input type="range" id="glucose" name="blood_glucose_level"
+                   min="80" max="300" step="1" value="140"
+                   oninput="document.getElementById('glucose-val').textContent = this.value + ' mg/dL'" />
+            <div class="range-labels"><span>80</span><span>300</span></div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="submit-btn">
+          <span id="btn-label">Predict Risk</span>
+        </button>
+
+      </form>
+    </div>
+
+    <div class="card result-card hidden" id="result-card">
+      <h2>Result</h2>
+      <div class="result-body">
+        <div class="result-label" id="result-label">—</div>
+
+        <div class="gauge-wrap">
+          <div class="gauge-track">
+            <div class="gauge-fill" id="gauge-fill"></div>
+          </div>
+          <div class="gauge-meta">
+            <span>Low</span>
+            <span id="gauge-pct">—</span>
+            <span>High</span>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat">
+            <span class="stat-label">Risk Score</span>
+            <span class="stat-value" id="risk-score">—</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Confidence</span>
+            <span class="stat-value" id="confidence">—</span>
+          </div>
+        </div>
+
+        <p class="disclaimer">
+          This tool is for informational purposes only and does not constitute medical advice.
+          Please consult a qualified healthcare professional for diagnosis and treatment.
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <p>Built with Flask · scikit-learn AdaBoost · Features: Gender, Heart Disease, BMI, HbA1c, Blood Glucose</p>
+  </footer>
+
+  <script>
+    const form = document.getElementById('predict-form');
+    const resultCard = document.getElementById('result-card');
+
+    // Init slider labels on page load
+    document.getElementById('bmi-val').textContent     = parseFloat(document.getElementById('bmi').value).toFixed(1);
+    document.getElementById('hba1c-val').textContent   = parseFloat(document.getElementById('hba1c').value).toFixed(1) + '%';
+    document.getElementById('glucose-val').textContent = document.getElementById('glucose').value + ' mg/dL';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const lbl = document.getElementById('btn-label');
+      btn.disabled = true;
+      lbl.textContent = 'Analysing…';
+
+      const payload = {
+        gender:              document.getElementById('gender').value,
+        heart_disease:       document.getElementById('heart_disease').value,
+        bmi:                 document.getElementById('bmi').value,
+        hba1c_level:         document.getElementById('hba1c').value,
+        blood_glucose_level: document.getElementById('glucose').value,
+      };
+
+      if (!payload.gender || payload.heart_disease === '') {
+        alert('Please fill in all fields.');
+        btn.disabled = false;
+        lbl.textContent = 'Predict Risk';
+        return;
+      }
+
+      try {
+        const res  = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error);
+
+        document.getElementById('result-label').textContent = data.label;
+        document.getElementById('result-label').className   = 'result-label ' + (data.prediction === 1 ? 'danger' : 'safe');
+        document.getElementById('risk-score').textContent   = data.risk_score + '%';
+        document.getElementById('confidence').textContent   = data.confidence + '%';
+        document.getElementById('gauge-fill').style.width   = data.risk_score + '%';
+        document.getElementById('gauge-fill').className     = 'gauge-fill ' + (data.prediction === 1 ? 'danger' : 'safe');
+        document.getElementById('gauge-pct').textContent    = data.risk_score + '%';
+
+        resultCard.classList.remove('hidden');
+        resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (err) {
+        alert('Prediction failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        lbl.textContent = 'Predict Risk';
+      }
+    });
+  </script>
+</body>
+</html>
